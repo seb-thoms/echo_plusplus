@@ -1,0 +1,52 @@
+# Build directories
+build/
+cmake-build-*/
+out/
+
+# IDE specific
+.vscode/
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+.idea/
+*.swp
+*.swo
+*~
+
+# OS specific
+.DS_Store
+Thumbs.db
+
+# Compiled objects
+*.o
+*.obj
+*.a
+*.lib
+*.so
+*.dylib
+*.dll
+
+# Debug symbols
+*.dSYM/
+*.pdb
+
+# Model files (usually large)
+models/
+*.onnx
+*.bin
+
+# Audio test files
+*.wav
+*.mp3
+*.m4a
+
+# Profiling data
+*.prof
+*.profdata
+*.profraw
+perf.data
+perf.data.old
+
+# Dependencies
+vcpkg_installed/
