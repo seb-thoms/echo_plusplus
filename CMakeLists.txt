@@ -25,10 +25,11 @@ if(APPLE)
 endif()
 
 # Options
-option(BUILD_TESTS "Build unit tests" ON)
-option(BUILD_BENCHMARKS "Build benchmarks" ON)
+option(BUILD_TESTS "Build unit tests" OFF)
+option(BUILD_BENCHMARKS "Build benchmarks" OFF)
 option(USE_METAL "Enable Metal acceleration" ON)
 option(USE_CCACHE "Use ccache if available" ON)
+option(USE_ONNXRUNTIME "Use ONNX Runtime" OFF)
 
 # Use ccache if available
 if(USE_CCACHE)
@@ -41,23 +42,89 @@ endif()
 # Find packages
 find_package(Threads REQUIRED)
 
-# Find audio libraries
-find_package(PkgConfig REQUIRED)
-pkg_check_modules(PORTAUDIO REQUIRED portaudio-2.0)
+# For macOS, we need to help CMake find Homebrew packages
+if(APPLE)
+    # Set Homebrew prefix
+    execute_process(
+        COMMAND brew --prefix
+        OUTPUT_VARIABLE HOMEBREW_PREFIX
+        OUTPUT_STRIP_TRAILING_WHITESPACE
+    )
+    
+    # Add Homebrew to search paths
+    list(APPEND CMAKE_PREFIX_PATH "${HOMEBREW_PREFIX}")
+    include_directories("${HOMEBREW_PREFIX}/include")
+    link_directories("${HOMEBREW_PREFIX}/lib")
+endif()
 
-# ONNX Runtime (we'll configure this properly later)
-# For now, use homebrew's installation
-set(ONNXRUNTIME_ROOT_PATH "/opt/homebrew")
-find_path(ONNXRUNTIME_INCLUDE_DIRS onnxruntime_cxx_api.h 
-    HINTS ${ONNXRUNTIME_ROOT_PATH}/include/onnxruntime/core/session)
-find_library(ONNXRUNTIME_LIB onnxruntime 
-    HINTS ${ONNXRUNTIME_ROOT_PATH}/lib)
+# Find PortAudio - try multiple methods
+find_package(PkgConfig)
+if(PkgConfig_FOUND)
+    pkg_check_modules(PC_PORTAUDIO QUIET portaudio-2.0)
+endif()
+
+# Find PortAudio with multiple search strategies
+find_path(PORTAUDIO_INCLUDE_DIR 
+    NAMES portaudio.h
+    PATHS 
+        ${PC_PORTAUDIO_INCLUDE_DIRS}
+        ${HOMEBREW_PREFIX}/include
+        /opt/homebrew/include
+        /opt/homebrew/Cellar/portaudio/19.7.0/include
+        /usr/local/include
+        /usr/include
+)
+
+find_library(PORTAUDIO_LIBRARY
+    NAMES portaudio
+    PATHS 
+        ${PC_PORTAUDIO_LIBRARY_DIRS}
+        ${HOMEBREW_PREFIX}/lib
+        /opt/homebrew/lib
+        /opt/homebrew/Cellar/portaudio/19.7.0/lib
+        /usr/local/lib
+        /usr/lib
+)
+
+if(PORTAUDIO_INCLUDE_DIR AND PORTAUDIO_LIBRARY)
+    set(PORTAUDIO_FOUND TRUE)
+    set(PORTAUDIO_INCLUDE_DIRS ${PORTAUDIO_INCLUDE_DIR})
+    set(PORTAUDIO_LIBRARIES ${PORTAUDIO_LIBRARY})
+    message(STATUS "Found PortAudio:")
+    message(STATUS "  Include: ${PORTAUDIO_INCLUDE_DIR}")
+    message(STATUS "  Library: ${PORTAUDIO_LIBRARY}")
+else()
+    message(FATAL_ERROR "PortAudio not found. Please install with: brew install portaudio")
+endif()
+
+# ONNX Runtime - optional for now
+if(USE_ONNXRUNTIME)
+    find_path(ONNXRUNTIME_INCLUDE_DIRS onnxruntime_cxx_api.h 
+        HINTS 
+            ${HOMEBREW_PREFIX}/include/onnxruntime/core/session
+            /opt/homebrew/include/onnxruntime/core/session
+    )
+    find_library(ONNXRUNTIME_LIB onnxruntime 
+        HINTS 
+            ${HOMEBREW_PREFIX}/lib
+            /opt/homebrew/lib
+    )
+    
+    if(NOT ONNXRUNTIME_INCLUDE_DIRS OR NOT ONNXRUNTIME_LIB)
+        message(WARNING "ONNX Runtime not found. Disabling ONNX support.")
+        set(USE_ONNXRUNTIME OFF)
+    endif()
+endif()
 
 # Metal framework
 if(USE_METAL AND APPLE)
-    find_library(METAL_FRAMEWORK Metal)
-    find_library(METALKIT_FRAMEWORK MetalKit)
-    find_library(METALPERFORMANCESHADERS_FRAMEWORK MetalPerformanceShaders)
+    find_library(METAL_FRAMEWORK Metal REQUIRED)
+    find_library(METALKIT_FRAMEWORK MetalKit REQUIRED)
+    find_library(METALPERFORMANCESHADERS_FRAMEWORK MetalPerformanceShaders REQUIRED)
+    
+    if(METAL_FRAMEWORK)
+        message(STATUS "Found Metal frameworks")
+    endif()
 endif()
 
 # Include directories
